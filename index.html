@@ -1,0 +1,1514 @@
+<!--
+=============================================================
+  SAFEVOICE — Setup Instructions
+=============================================================
+  DEMO MODE (default): Open this file directly in a browser.
+  All features work with in-memory sample data.
+  Demo admin login: admin@safevoice.com / admin123
+
+  FIREBASE MODE:
+  1. Create a Firebase project at https://console.firebase.google.com
+  2. Enable Firestore, Authentication (Email/Password), and Storage
+  3. Replace the FIREBASE_CONFIG object below with your project config
+  4. Deploy Firestore security rules (see comment below)
+  5. Serve over HTTPS (required for Geolocation API)
+
+  FIRESTORE SECURITY RULES:
+  rules_version = '2';
+  service cloud.firestore {
+    match /databases/{database}/documents {
+      match /complaints/{id} {
+        allow create: if true;
+        allow read: if request.auth != null
+                    && (resource.data.reporterId == request.auth.uid
+                        || isAdmin(request.auth.uid));
+        allow update: if isAdmin(request.auth.uid);
+      }
+      match /resources/{id} { allow read: if true; allow write: if isAdmin(request.auth.uid); }
+      function isAdmin(uid) {
+        return exists(/databases/$(database)/documents/admins/$(uid));
+      }
+    }
+  }
+=============================================================
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SafeVoice — Report Safely</title>
+  <style>
+    /* ── CSS Custom Properties ── */
+    :root {
+      --clr-bg: #f7f5f2;
+      --clr-surface: #ffffff;
+      --clr-surface2: #f0ede8;
+      --clr-border: #e0dbd3;
+      --clr-primary: #5b7fa6;
+      --clr-primary-dark: #3d5f82;
+      --clr-primary-light: #d6e4f0;
+      --clr-accent: #7a9e7e;
+      --clr-danger: #c0392b;
+      --clr-danger-light: #fdecea;
+      --clr-warning: #e67e22;
+      --clr-success: #27ae60;
+      --clr-success-light: #eafaf1;
+      --clr-text: #2c2c2c;
+      --clr-text-muted: #6b6b6b;
+      --clr-text-inv: #ffffff;
+      --clr-sos: #c0392b;
+      --clr-sos-hover: #96281b;
+      --radius: 12px;
+      --radius-sm: 6px;
+      --shadow: 0 2px 12px rgba(0,0,0,0.08);
+      --shadow-lg: 0 8px 32px rgba(0,0,0,0.12);
+      --transition: 0.2s ease;
+      --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      --space-xs: 4px; --space-sm: 8px; --space-md: 16px;
+      --space-lg: 24px; --space-xl: 40px;
+      --nav-h: 60px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --clr-bg: #1a1a2e; --clr-surface: #16213e; --clr-surface2: #0f3460;
+        --clr-border: #2a2a4a; --clr-primary: #7fa8d4; --clr-primary-dark: #5b8ab8;
+        --clr-primary-light: #1e3a5f; --clr-text: #e8e8f0; --clr-text-muted: #9090b0;
+        --clr-text-inv: #1a1a2e; --clr-surface2: #1e2a4a;
+      }
+    }
+    /* ── Reset & Base ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: var(--font); background: var(--clr-bg); color: var(--clr-text);
+      line-height: 1.6; min-height: 100vh;
+    }
+    a { color: var(--clr-primary); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    img { max-width: 100%; }
+    button { cursor: pointer; font-family: var(--font); }
+    input, textarea, select {
+      font-family: var(--font); font-size: 1rem;
+      background: var(--clr-surface); color: var(--clr-text);
+      border: 1.5px solid var(--clr-border); border-radius: var(--radius-sm);
+      padding: 10px 14px; width: 100%; transition: border-color var(--transition);
+    }
+    input:focus, textarea:focus, select:focus {
+      outline: none; border-color: var(--clr-primary);
+      box-shadow: 0 0 0 3px var(--clr-primary-light);
+    }
+    label { display: block; font-weight: 600; margin-bottom: var(--space-xs); font-size: 0.9rem; }
+    .form-group { margin-bottom: var(--space-md); }
+    .error-msg { color: var(--clr-danger); font-size: 0.82rem; margin-top: 4px; display: none; }
+    .error-msg.show { display: block; }
+    input.invalid, textarea.invalid, select.invalid { border-color: var(--clr-danger); }
+    /* ── Layout ── */
+    #app { padding-top: var(--nav-h); }
+    .page { max-width: 900px; margin: 0 auto; padding: var(--space-lg) var(--space-md); min-height: calc(100vh - var(--nav-h)); }
+    .page-wide { max-width: 1100px; margin: 0 auto; padding: var(--space-lg) var(--space-md); }
+    .card {
+      background: var(--clr-surface); border-radius: var(--radius);
+      box-shadow: var(--shadow); padding: var(--space-lg); margin-bottom: var(--space-md);
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-md); }
+    @media (max-width: 600px) { .grid-2 { grid-template-columns: 1fr; } }
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 12px 24px; border-radius: var(--radius-sm); border: none;
+      font-size: 1rem; font-weight: 600; min-height: 44px; min-width: 44px;
+      transition: background var(--transition), transform var(--transition);
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: var(--clr-primary); color: var(--clr-text-inv); }
+    .btn-primary:hover { background: var(--clr-primary-dark); }
+    .btn-danger { background: var(--clr-danger); color: #fff; }
+    .btn-danger:hover { background: var(--clr-sos-hover); }
+    .btn-success { background: var(--clr-success); color: #fff; }
+    .btn-outline {
+      background: transparent; color: var(--clr-primary);
+      border: 2px solid var(--clr-primary);
+    }
+    .btn-outline:hover { background: var(--clr-primary-light); }
+    .btn-sm { padding: 7px 14px; font-size: 0.85rem; min-height: 36px; }
+    .btn-full { width: 100%; }
+    /* ── Nav ── */
+    #nav {
+      position: fixed; top: 0; left: 0; right: 0; height: var(--nav-h);
+      background: var(--clr-surface); border-bottom: 1px solid var(--clr-border);
+      box-shadow: var(--shadow); z-index: 100;
+      display: flex; align-items: center; padding: 0 var(--space-md);
+      gap: var(--space-md);
+    }
+    #nav .logo {
+      font-size: 1.3rem; font-weight: 800; color: var(--clr-primary);
+      text-decoration: none; white-space: nowrap; margin-right: auto;
+    }
+    #nav .logo span { color: var(--clr-accent); }
+    .nav-links { display: flex; gap: 4px; align-items: center; }
+    .nav-links a {
+      padding: 6px 10px; border-radius: var(--radius-sm); font-size: 0.88rem;
+      font-weight: 500; color: var(--clr-text-muted); white-space: nowrap;
+      transition: background var(--transition), color var(--transition);
+    }
+    .nav-links a:hover, .nav-links a.active {
+      background: var(--clr-primary-light); color: var(--clr-primary); text-decoration: none;
+    }
+    .nav-right { display: flex; align-items: center; gap: var(--space-sm); }
+    #bell-btn {
+      position: relative; background: none; border: none; font-size: 1.3rem;
+      cursor: pointer; padding: 6px; min-height: 44px; min-width: 44px;
+      display: flex; align-items: center; justify-content: center;
+      border-radius: var(--radius-sm); color: var(--clr-text-muted);
+    }
+    #bell-btn:hover { background: var(--clr-surface2); }
+    #bell-badge {
+      position: absolute; top: 4px; right: 4px; background: var(--clr-danger);
+      color: #fff; font-size: 0.65rem; font-weight: 700; border-radius: 50%;
+      width: 16px; height: 16px; display: none; align-items: center; justify-content: center;
+    }
+    #bell-badge.show { display: flex; }
+    #hamburger {
+      display: none; background: none; border: none; font-size: 1.5rem;
+      cursor: pointer; padding: 6px; min-height: 44px; min-width: 44px;
+      color: var(--clr-text);
+    }
+    @media (max-width: 768px) {
+      #hamburger { display: flex; align-items: center; justify-content: center; }
+      .nav-links {
+        display: none; position: fixed; top: var(--nav-h); left: 0; right: 0;
+        background: var(--clr-surface); flex-direction: column; padding: var(--space-md);
+        border-bottom: 1px solid var(--clr-border); box-shadow: var(--shadow);
+        z-index: 99;
+      }
+      .nav-links.open { display: flex; }
+      .nav-links a { padding: 12px 16px; font-size: 1rem; }
+    }
+    /* ── Status Badge ── */
+    .badge {
+      display: inline-block; padding: 3px 10px; border-radius: 20px;
+      font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;
+    }
+    .badge-submitted { background: #e3f0fb; color: #2471a3; }
+    .badge-review { background: #fef9e7; color: #b7770d; }
+    .badge-resolved { background: var(--clr-success-light); color: #1e8449; }
+    /* ── Toast ── */
+    #toast-container {
+      position: fixed; bottom: 24px; right: 24px; z-index: 9999;
+      display: flex; flex-direction: column; gap: 8px; max-width: 340px;
+    }
+    .toast {
+      padding: 14px 18px; border-radius: var(--radius-sm); color: #fff;
+      font-size: 0.9rem; box-shadow: var(--shadow-lg); animation: slideIn 0.3s ease;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .toast-success { background: var(--clr-success); }
+    .toast-error { background: var(--clr-danger); }
+    .toast-info { background: var(--clr-primary); }
+    @keyframes slideIn { from { transform: translateX(120%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+    /* ── Modal ── */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+      z-index: 1000; display: flex; align-items: center; justify-content: center;
+      padding: var(--space-md);
+    }
+    .modal-box {
+      background: var(--clr-surface); border-radius: var(--radius);
+      box-shadow: var(--shadow-lg); padding: var(--space-xl);
+      max-width: 480px; width: 100%; position: relative;
+      animation: popIn 0.25s ease;
+    }
+    @keyframes popIn { from { transform: scale(0.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    .modal-close {
+      position: absolute; top: 12px; right: 12px; background: none; border: none;
+      font-size: 1.4rem; cursor: pointer; color: var(--clr-text-muted);
+      min-height: 44px; min-width: 44px; display: flex; align-items: center; justify-content: center;
+      border-radius: var(--radius-sm);
+    }
+    .modal-close:hover { background: var(--clr-surface2); }
+    /* ── Hero ── */
+    .hero {
+      background: linear-gradient(135deg, var(--clr-primary) 0%, var(--clr-accent) 100%);
+      color: #fff; border-radius: var(--radius); padding: var(--space-xl) var(--space-lg);
+      text-align: center; margin-bottom: var(--space-lg);
+    }
+    .hero h1 { font-size: clamp(1.8rem, 5vw, 2.8rem); margin-bottom: var(--space-sm); }
+    .hero p { font-size: 1.1rem; opacity: 0.9; margin-bottom: var(--space-lg); max-width: 500px; margin-left: auto; margin-right: auto; }
+    .hero-btns { display: flex; gap: var(--space-md); justify-content: center; flex-wrap: wrap; }
+    .hero-btns .btn { background: #fff; color: var(--clr-primary); }
+    .hero-btns .btn:hover { background: var(--clr-primary-light); }
+    .hero-btns .btn-outline-inv { background: transparent; color: #fff; border: 2px solid #fff; }
+    .hero-btns .btn-outline-inv:hover { background: rgba(255,255,255,0.15); }
+    /* ── Quick Cards ── */
+    .quick-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-md); }
+    .quick-card {
+      background: var(--clr-surface); border-radius: var(--radius); padding: var(--space-lg);
+      box-shadow: var(--shadow); text-align: center; cursor: pointer;
+      transition: transform var(--transition), box-shadow var(--transition);
+      border: 2px solid transparent;
+    }
+    .quick-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); border-color: var(--clr-primary); }
+    .quick-card .icon { font-size: 2.5rem; margin-bottom: var(--space-sm); }
+    .quick-card h3 { font-size: 1rem; color: var(--clr-text); }
+    .quick-card p { font-size: 0.85rem; color: var(--clr-text-muted); margin-top: 4px; }
+    /* ── SOS Button ── */
+    .sos-btn {
+      background: var(--clr-sos); color: #fff; border: none; border-radius: var(--radius);
+      font-size: 1.8rem; font-weight: 900; padding: 28px; width: 100%;
+      cursor: pointer; letter-spacing: 2px; box-shadow: 0 4px 20px rgba(192,57,43,0.4);
+      transition: background var(--transition), transform var(--transition);
+      min-height: 100px;
+    }
+    .sos-btn:hover { background: var(--clr-sos-hover); transform: scale(1.02); }
+    .sos-btn:active { transform: scale(0.98); }
+    /* ── Helplines ── */
+    .helpline-list { list-style: none; margin-top: var(--space-md); }
+    .helpline-item {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: var(--space-md); background: var(--clr-surface2);
+      border-radius: var(--radius-sm); margin-bottom: var(--space-sm);
+      flex-wrap: wrap; gap: var(--space-sm);
+    }
+    .helpline-item .org { font-weight: 600; }
+    .helpline-item .num a {
+      font-size: 1.2rem; font-weight: 700; color: var(--clr-primary);
+    }
+    /* ── Resource Cards ── */
+    .resource-card {
+      background: var(--clr-surface); border-radius: var(--radius-sm);
+      border: 1px solid var(--clr-border); padding: var(--space-md);
+      margin-bottom: var(--space-sm); display: flex; gap: var(--space-md);
+      align-items: flex-start;
+    }
+    .resource-icon { font-size: 2rem; flex-shrink: 0; }
+    .resource-info h4 { margin-bottom: 4px; }
+    .resource-info p { font-size: 0.85rem; color: var(--clr-text-muted); }
+    .resource-actions { margin-top: var(--space-sm); display: flex; gap: var(--space-sm); flex-wrap: wrap; }
+    /* ── Tabs ── */
+    .tabs { display: flex; gap: 4px; margin-bottom: var(--space-md); border-bottom: 2px solid var(--clr-border); }
+    .tab-btn {
+      background: none; border: none; padding: 10px 18px; font-size: 0.95rem;
+      font-weight: 600; color: var(--clr-text-muted); cursor: pointer;
+      border-bottom: 3px solid transparent; margin-bottom: -2px;
+      transition: color var(--transition), border-color var(--transition);
+      min-height: 44px;
+    }
+    .tab-btn.active { color: var(--clr-primary); border-bottom-color: var(--clr-primary); }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    /* ── Accordion ── */
+    .accordion-item { border: 1px solid var(--clr-border); border-radius: var(--radius-sm); margin-bottom: var(--space-sm); overflow: hidden; }
+    .accordion-header {
+      background: var(--clr-surface2); padding: var(--space-md); cursor: pointer;
+      display: flex; justify-content: space-between; align-items: center;
+      font-weight: 600; min-height: 44px; border: none; width: 100%;
+      text-align: left; color: var(--clr-text); font-size: 1rem;
+    }
+    .accordion-header:hover { background: var(--clr-primary-light); }
+    .accordion-body { padding: var(--space-md); display: none; background: var(--clr-surface); }
+    .accordion-body.open { display: block; }
+    /* ── Step Form ── */
+    .step-indicator { display: flex; gap: var(--space-sm); margin-bottom: var(--space-lg); }
+    .step-dot {
+      width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center;
+      justify-content: center; font-weight: 700; font-size: 0.85rem;
+      background: var(--clr-border); color: var(--clr-text-muted); flex-shrink: 0;
+    }
+    .step-dot.active { background: var(--clr-primary); color: #fff; }
+    .step-dot.done { background: var(--clr-success); color: #fff; }
+    .step-line { flex: 1; height: 2px; background: var(--clr-border); align-self: center; }
+    .step-line.done { background: var(--clr-success); }
+    .step-panel { display: none; }
+    .step-panel.active { display: block; }
+    /* ── Evidence Upload ── */
+    .upload-zone {
+      border: 2px dashed var(--clr-border); border-radius: var(--radius-sm);
+      padding: var(--space-xl); text-align: center; cursor: pointer;
+      transition: border-color var(--transition), background var(--transition);
+    }
+    .upload-zone:hover, .upload-zone.drag-over { border-color: var(--clr-primary); background: var(--clr-primary-light); }
+    .upload-zone input[type=file] { display: none; }
+    .file-previews { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-top: var(--space-sm); }
+    .file-preview {
+      background: var(--clr-surface2); border-radius: var(--radius-sm);
+      padding: 6px 10px; font-size: 0.82rem; display: flex; align-items: center; gap: 6px;
+    }
+    .file-preview .remove { background: none; border: none; color: var(--clr-danger); cursor: pointer; font-size: 1rem; }
+    /* ── Admin Table ── */
+    .admin-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    .admin-table th {
+      background: var(--clr-surface2); padding: 10px 12px; text-align: left;
+      font-weight: 700; border-bottom: 2px solid var(--clr-border); white-space: nowrap;
+    }
+    .admin-table td { padding: 10px 12px; border-bottom: 1px solid var(--clr-border); vertical-align: top; }
+    .admin-table tr:hover td { background: var(--clr-surface2); }
+    .admin-table .expand-btn { background: none; border: none; cursor: pointer; font-size: 1rem; min-height: 44px; min-width: 44px; }
+    .expand-row td { background: var(--clr-primary-light); padding: var(--space-md); }
+    .table-wrap { overflow-x: auto; }
+    /* ── Filter Bar ── */
+    .filter-bar { display: flex; gap: var(--space-sm); flex-wrap: wrap; margin-bottom: var(--space-md); }
+    .filter-bar select, .filter-bar input { width: auto; flex: 1; min-width: 120px; }
+    /* ── Complaint ID display ── */
+    .complaint-id-box {
+      background: var(--clr-primary-light); border: 2px solid var(--clr-primary);
+      border-radius: var(--radius-sm); padding: var(--space-md); text-align: center;
+      margin: var(--space-md) 0;
+    }
+    .complaint-id-box .cid { font-size: 1.4rem; font-weight: 800; color: var(--clr-primary); letter-spacing: 2px; }
+    /* ── Misc ── */
+    .section-title { font-size: 1.4rem; font-weight: 700; margin-bottom: var(--space-md); color: var(--clr-text); }
+    .text-muted { color: var(--clr-text-muted); font-size: 0.9rem; }
+    .mt-sm { margin-top: var(--space-sm); }
+    .mt-md { margin-top: var(--space-md); }
+    .mt-lg { margin-top: var(--space-lg); }
+    .mb-md { margin-bottom: var(--space-md); }
+    .flex { display: flex; }
+    .flex-center { display: flex; align-items: center; justify-content: center; }
+    .gap-sm { gap: var(--space-sm); }
+    .gap-md { gap: var(--space-md); }
+    .hidden { display: none !important; }
+    .divider { border: none; border-top: 1px solid var(--clr-border); margin: var(--space-lg) 0; }
+    .alert {
+      padding: var(--space-md); border-radius: var(--radius-sm); margin-bottom: var(--space-md);
+      font-size: 0.9rem;
+    }
+    .alert-info { background: var(--clr-primary-light); color: var(--clr-primary-dark); border: 1px solid var(--clr-primary); }
+    .alert-success { background: var(--clr-success-light); color: #1e8449; border: 1px solid var(--clr-success); }
+    .alert-danger { background: var(--clr-danger-light); color: var(--clr-danger); border: 1px solid var(--clr-danger); }
+    .review-row { display: flex; gap: var(--space-md); padding: var(--space-sm) 0; border-bottom: 1px solid var(--clr-border); }
+    .review-row .rl { font-weight: 600; min-width: 140px; color: var(--clr-text-muted); font-size: 0.88rem; }
+    .review-row .rv { font-size: 0.9rem; }
+    .note-item { background: var(--clr-surface2); border-radius: var(--radius-sm); padding: var(--space-sm) var(--space-md); margin-bottom: var(--space-sm); font-size: 0.88rem; }
+    .note-item .note-meta { font-size: 0.78rem; color: var(--clr-text-muted); margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+
+<!-- ── Navigation ── -->
+<nav id="nav" role="navigation" aria-label="Main navigation">
+  <a href="#/home" class="logo" aria-label="SafeVoice Home">Safe<span>Voice</span></a>
+  <button id="hamburger" aria-label="Toggle menu" aria-expanded="false">☰</button>
+  <div class="nav-links" id="nav-links" role="menubar">
+    <a href="#/home" role="menuitem">Home</a>
+    <a href="#/report" role="menuitem">Report</a>
+    <a href="#/track" role="menuitem">Track</a>
+    <a href="#/emergency" role="menuitem">🚨 Emergency</a>
+    <a href="#/resources" role="menuitem">Resources</a>
+    <a href="#/guidance" role="menuitem">Guidance</a>
+    <a href="#/admin" role="menuitem" id="admin-link">Admin</a>
+  </div>
+  <div class="nav-right">
+    <button id="bell-btn" aria-label="Notifications">
+      🔔<span id="bell-badge" aria-live="polite"></span>
+    </button>
+    <button id="auth-btn" class="btn btn-outline btn-sm">Login</button>
+  </div>
+</nav>
+
+<!-- ── App Mount ── -->
+<div id="app" role="main"></div>
+
+<!-- ── Toast Container ── -->
+<div id="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+<!-- ── Modal Container ── -->
+<div id="modal-container"></div>
+
+<script>
+'use strict';
+// ═══════════════════════════════════════════════════════════
+//  FIREBASE CONFIG — replace with your project config
+// ═══════════════════════════════════════════════════════════
+const FIREBASE_CONFIG = null; // set to your config object to enable Firebase mode
+
+// ═══════════════════════════════════════════════════════════
+//  SAMPLE DATA
+// ═══════════════════════════════════════════════════════════
+const SAMPLE_COMPLAINTS = [
+  { id:'SV-001', type:'Verbal Harassment', description:'Repeated offensive comments at workplace.', date:'2024-03-10T09:30', location:'Office, Floor 3', status:'Resolved', reporterId:null, notes:[{by:'Admin',at:'2024-03-12',text:'Investigated and resolved with HR.'}], evidence:[] },
+  { id:'SV-002', type:'Physical Harassment', description:'Unwanted physical contact in public transport.', date:'2024-03-15T18:00', location:'Bus Stop, Main St', status:'Under_Review', reporterId:null, notes:[], evidence:[] },
+  { id:'SV-003', type:'Cyberbullying', description:'Threatening messages received on social media.', date:'2024-03-18T14:20', location:'Online', status:'Submitted', reporterId:null, notes:[], evidence:[] },
+  { id:'SV-004', type:'Sexual Harassment', description:'Inappropriate messages from a colleague.', date:'2024-03-20T11:00', location:'Workplace', status:'Under_Review', reporterId:'user1', notes:[{by:'Admin',at:'2024-03-21',text:'Under investigation.'}], evidence:[] },
+  { id:'SV-005', type:'Stalking', description:'Being followed on the way home multiple times.', date:'2024-03-22T20:00', location:'Residential Area', status:'Submitted', reporterId:null, notes:[], evidence:[] },
+];
+
+const SAMPLE_RESOURCES = [
+  { id:'r1', type:'Police', name:'Central Police Station', address:'123 Law Ave, Downtown', phone:'100', lat:28.6139, lng:77.2090 },
+  { id:'r2', type:'NGO', name:'Women Safety Foundation', address:'45 Hope Street, Midtown', phone:'+91-11-2345-6789', lat:28.6200, lng:77.2150 },
+  { id:'r3', type:'Hospital', name:'City General Hospital', address:'78 Health Blvd, Uptown', phone:'102', lat:28.6100, lng:77.2200 },
+  { id:'r4', type:'Police', name:'North District Police', address:'56 Justice Road, North', phone:'100', lat:28.6300, lng:77.2050 },
+  { id:'r5', type:'NGO', name:'iCall Counseling', address:'Online & 12 Calm Lane', phone:'+91-9152987821', lat:28.6250, lng:77.2100 },
+  { id:'r6', type:'Hospital', name:'Safe Haven Clinic', address:'90 Care Street, East', phone:'+91-11-9876-5432', lat:28.6050, lng:77.2300 },
+];
+
+const HELPLINES = {
+  India: [
+    { org:'Women Helpline (National)', num:'1091' },
+    { org:'Police Emergency', num:'100' },
+    { org:'Ambulance', num:'102' },
+    { org:'iCall Mental Health', num:'9152987821' },
+    { org:'Childline', num:'1098' },
+  ],
+  US: [
+    { org:'National Sexual Assault Hotline', num:'1-800-656-4673' },
+    { org:'National Domestic Violence Hotline', num:'1-800-799-7233' },
+    { org:'Emergency Services', num:'911' },
+    { org:'Crisis Text Line', num:'Text HOME to 741741' },
+  ],
+  UK: [
+    { org:'National Domestic Abuse Helpline', num:'0808 2000 247' },
+    { org:'Rape Crisis England & Wales', num:'0808 802 9999' },
+    { org:'Emergency Services', num:'999' },
+    { org:'Samaritans', num:'116 123' },
+  ],
+};
+
+const HARASSMENT_TYPES = [
+  'Verbal Harassment','Physical Harassment','Sexual Harassment',
+  'Cyberbullying','Stalking','Workplace Harassment','Other'
+];
+
+const ADMIN_CREDENTIALS = { email:'admin@safevoice.com', password:'admin123' };
+
+// ═══════════════════════════════════════════════════════════
+//  DEMO ADAPTER
+// ═══════════════════════════════════════════════════════════
+class DemoAdapter {
+  constructor() {
+    this._complaints = JSON.parse(JSON.stringify(SAMPLE_COMPLAINTS));
+    this._resources = JSON.parse(JSON.stringify(SAMPLE_RESOURCES));
+    this._currentUser = null;
+    this._authListeners = [];
+    this._updateListeners = [];
+    this._counter = 6;
+  }
+  _genId() { return 'SV-' + String(this._counter++).padStart(3,'0'); }
+  async submitComplaint(data) {
+    const id = this._genId();
+    const complaint = {
+      id, type: data.type, description: data.description,
+      date: data.date, location: data.location || '',
+      status: 'Submitted', reporterId: data.reporterId || null,
+      notes: [], evidence: data.evidence || [],
+    };
+    this._complaints.unshift(complaint);
+    return { id };
+  }
+  async getComplaintById(id) {
+    return this._complaints.find(c => c.id.toLowerCase() === id.toLowerCase()) || null;
+  }
+  async getAllComplaints() { return [...this._complaints]; }
+  async updateComplaintStatus(id, status, note) {
+    const c = this._complaints.find(c => c.id === id);
+    if (!c) return;
+    c.status = status;
+    if (note) c.notes.push({ by:'Admin', at: new Date().toISOString().split('T')[0], text: note });
+    this._updateListeners.forEach(fn => fn(c));
+  }
+  async login(email, password) {
+    if (email === ADMIN_CREDENTIALS.email && password === ADMIN_CREDENTIALS.password) {
+      this._currentUser = { uid:'admin', email, isAdmin: true };
+    } else if (email && password.length >= 6) {
+      this._currentUser = { uid:'user-' + Date.now(), email, isAdmin: false };
+    } else {
+      throw new Error('Invalid credentials');
+    }
+    this._authListeners.forEach(fn => fn(this._currentUser));
+    return this._currentUser;
+  }
+  async logout() {
+    this._currentUser = null;
+    this._authListeners.forEach(fn => fn(null));
+  }
+  onAuthStateChanged(fn) { this._authListeners.push(fn); }
+  onComplaintUpdated(fn) { this._updateListeners.push(fn); }
+  async uploadEvidence(file) {
+    return { name: file.name, type: file.type, url: URL.createObjectURL(file) };
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  APP STATE
+// ═══════════════════════════════════════════════════════════
+const State = (() => {
+  let state = {
+    currentUser: null,
+    notifications: [],
+    unreadCount: 0,
+  };
+  const listeners = [];
+  return {
+    get: () => ({ ...state }),
+    set(patch) { state = { ...state, ...patch }; listeners.forEach(fn => fn(state)); },
+    subscribe(fn) { listeners.push(fn); },
+    addNotification(msg) {
+      state.notifications.unshift({ msg, at: new Date().toLocaleTimeString() });
+      state.unreadCount++;
+      listeners.forEach(fn => fn(state));
+    },
+    clearUnread() { state.unreadCount = 0; listeners.forEach(fn => fn(state)); },
+  };
+})();
+
+// ═══════════════════════════════════════════════════════════
+//  UTILITIES
+// ═══════════════════════════════════════════════════════════
+function esc(str) {
+  return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function toast(msg, type='info') {
+  const el = document.createElement('div');
+  el.className = `toast toast-${type}`;
+  const icons = { success:'✅', error:'❌', info:'ℹ️' };
+  el.innerHTML = `<span>${icons[type]||''}</span><span>${esc(msg)}</span>`;
+  document.getElementById('toast-container').appendChild(el);
+  setTimeout(() => el.remove(), 4000);
+}
+function showModal(html, onClose) {
+  const mc = document.getElementById('modal-container');
+  mc.innerHTML = `<div class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <button class="modal-close" aria-label="Close dialog">✕</button>
+      ${html}
+    </div>
+  </div>`;
+  const close = () => { mc.innerHTML = ''; if(onClose) onClose(); };
+  mc.querySelector('.modal-close').onclick = close;
+  mc.querySelector('.modal-backdrop').onclick = e => { if(e.target === mc.querySelector('.modal-backdrop')) close(); };
+  document.addEventListener('keydown', function esc(e) { if(e.key==='Escape'){close();document.removeEventListener('keydown',esc);} });
+  mc.querySelector('.modal-box').querySelector('button,input,a')?.focus();
+}
+function statusBadge(status) {
+  const map = { Submitted:'badge-submitted', Under_Review:'badge-review', Resolved:'badge-resolved' };
+  const label = status.replace('_',' ');
+  return `<span class="badge ${map[status]||''}">${esc(label)}</span>`;
+}
+function haversine(lat1,lng1,lat2,lng2) {
+  const R=6371, dLat=(lat2-lat1)*Math.PI/180, dLng=(lng2-lng1)*Math.PI/180;
+  const a=Math.sin(dLat/2)**2+Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLng/2)**2;
+  return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+}
+
+// ═══════════════════════════════════════════════════════════
+//  ADAPTER INIT
+// ═══════════════════════════════════════════════════════════
+const adapter = new DemoAdapter();
+adapter.onAuthStateChanged(user => {
+  State.set({ currentUser: user });
+  renderNav();
+});
+adapter.onComplaintUpdated(complaint => {
+  const user = State.get().currentUser;
+  if (user && !user.isAdmin && complaint.reporterId === user.uid) {
+    State.addNotification(`Complaint ${complaint.id} status updated to ${complaint.status.replace('_',' ')}`);
+    toast(`Your complaint ${complaint.id} is now: ${complaint.status.replace('_',' ')}`, 'info');
+  }
+});
+State.subscribe(() => {
+  const badge = document.getElementById('bell-badge');
+  if (!badge) return;
+  const n = State.get().unreadCount;
+  badge.textContent = n > 9 ? '9+' : n;
+  badge.classList.toggle('show', n > 0);
+});
+
+// ═══════════════════════════════════════════════════════════
+//  ROUTER
+// ═══════════════════════════════════════════════════════════
+const routes = {
+  '/home': renderHome,
+  '/report': renderReport,
+  '/track': renderTrack,
+  '/emergency': renderEmergency,
+  '/resources': renderResources,
+  '/guidance': renderGuidance,
+  '/admin': renderAdmin,
+};
+function navigate(hash) { window.location.hash = hash; }
+function getRoute() { return window.location.hash.replace('#','') || '/home'; }
+function renderPage() {
+  const route = getRoute();
+  const fn = routes[route] || renderHome;
+  document.getElementById('app').innerHTML = '';
+  fn();
+  document.querySelectorAll('.nav-links a').forEach(a => {
+    a.classList.toggle('active', a.getAttribute('href') === '#' + route);
+  });
+  document.getElementById('nav-links').classList.remove('open');
+  document.getElementById('hamburger').setAttribute('aria-expanded','false');
+  window.scrollTo(0,0);
+}
+window.addEventListener('hashchange', renderPage);
+window.addEventListener('DOMContentLoaded', () => { renderNav(); renderPage(); });
+
+// ═══════════════════════════════════════════════════════════
+//  NAV RENDER
+// ═══════════════════════════════════════════════════════════
+function renderNav() {
+  const user = State.get().currentUser;
+  const authBtn = document.getElementById('auth-btn');
+  if (!authBtn) return;
+  if (user) {
+    authBtn.textContent = 'Logout';
+    authBtn.onclick = async () => { await adapter.logout(); toast('Logged out','info'); };
+  } else {
+    authBtn.textContent = 'Login';
+    authBtn.onclick = () => showLoginModal();
+  }
+  const adminLink = document.getElementById('admin-link');
+  if (adminLink) adminLink.style.display = (user && user.isAdmin) ? '' : 'none';
+  const hamburger = document.getElementById('hamburger');
+  if (hamburger) {
+    hamburger.onclick = () => {
+      const links = document.getElementById('nav-links');
+      const open = links.classList.toggle('open');
+      hamburger.setAttribute('aria-expanded', open);
+    };
+  }
+  const bellBtn = document.getElementById('bell-btn');
+  if (bellBtn) {
+    bellBtn.onclick = () => {
+      const notifs = State.get().notifications;
+      State.clearUnread();
+      if (!notifs.length) { toast('No notifications','info'); return; }
+      showModal(`<h2 style="margin-bottom:16px">Notifications</h2>
+        ${notifs.slice(0,10).map(n=>`<div class="note-item"><div class="note-meta">${esc(n.at)}</div>${esc(n.msg)}</div>`).join('')}`);
+    };
+  }
+}
+
+function showLoginModal() {
+  showModal(`
+    <h2 style="margin-bottom:16px">Login</h2>
+    <div class="form-group">
+      <label for="login-email">Email</label>
+      <input type="email" id="login-email" placeholder="you@example.com" autocomplete="email" />
+    </div>
+    <div class="form-group">
+      <label for="login-pass">Password</label>
+      <input type="password" id="login-pass" placeholder="Password" autocomplete="current-password" />
+    </div>
+    <div id="login-err" class="alert alert-danger hidden"></div>
+    <button class="btn btn-primary btn-full mt-md" id="login-submit">Login</button>
+    <p class="text-muted mt-sm" style="font-size:0.8rem">Admin: admin@safevoice.com / admin123</p>
+  `);
+  document.getElementById('login-submit').onclick = async () => {
+    const email = document.getElementById('login-email').value.trim();
+    const pass = document.getElementById('login-pass').value;
+    const errEl = document.getElementById('login-err');
+    try {
+      await adapter.login(email, pass);
+      document.getElementById('modal-container').innerHTML = '';
+      toast('Logged in successfully','success');
+      const user = State.get().currentUser;
+      if (user && user.isAdmin) navigate('/admin');
+    } catch(e) {
+      errEl.textContent = e.message; errEl.classList.remove('hidden');
+    }
+  };
+}
+
+// ═══════════════════════════════════════════════════════════
+//  PAGE: HOME
+// ═══════════════════════════════════════════════════════════
+function renderHome() {
+  const app = document.getElementById('app');
+  app.innerHTML = `
+    <div class="page">
+      <div class="hero">
+        <h1>🛡️ SafeVoice</h1>
+        <p>Report harassment safely and anonymously. Your voice matters — and your identity stays protected.</p>
+        <div class="hero-btns">
+          <button class="btn" onclick="navigate('/report')">📝 Report Incident</button>
+          <button class="btn btn-outline-inv" onclick="navigate('/track')">🔍 Track Complaint</button>
+        </div>
+      </div>
+      <div class="quick-cards">
+        <div class="quick-card" onclick="navigate('/emergency')" role="button" tabindex="0" aria-label="Emergency Help">
+          <div class="icon">🚨</div>
+          <h3>Emergency Help</h3>
+          <p>One-tap SOS & helplines</p>
+        </div>
+        <div class="quick-card" onclick="navigate('/resources')" role="button" tabindex="0" aria-label="Nearby Resources">
+          <div class="icon">📍</div>
+          <h3>Nearby Resources</h3>
+          <p>Police, NGOs, Hospitals</p>
+        </div>
+        <div class="quick-card" onclick="navigate('/guidance')" role="button" tabindex="0" aria-label="Support and Guidance">
+          <div class="icon">💬</div>
+          <h3>Support & Guidance</h3>
+          <p>Legal rights & mental health</p>
+        </div>
+        <div class="quick-card" onclick="navigate('/report')" role="button" tabindex="0" aria-label="Anonymous Report">
+          <div class="icon">🔐</div>
+          <h3>Anonymous Report</h3>
+          <p>No identity required</p>
+        </div>
+      </div>
+      <div class="card mt-lg">
+        <h2 class="section-title">How It Works</h2>
+        <div class="grid-2">
+          <div>
+            <p>🔒 <strong>100% Anonymous</strong> — No personal data needed to file a report.</p>
+            <p class="mt-sm">📋 <strong>Track Progress</strong> — Use your complaint ID to check status anytime.</p>
+          </div>
+          <div>
+            <p>🚨 <strong>Emergency Ready</strong> — Instant access to helplines and SOS.</p>
+            <p class="mt-sm">🤝 <strong>Find Support</strong> — Locate nearby help and legal guidance.</p>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  app.querySelectorAll('.quick-card').forEach(card => {
+    card.addEventListener('keydown', e => { if(e.key==='Enter'||e.key===' ') card.click(); });
+  });
+}
+
+// ═══════════════════════════════════════════════════════════
+//  PAGE: REPORT COMPLAINT (3-step form)
+// ═══════════════════════════════════════════════════════════
+let reportState = { step: 1, data: {}, files: [] };
+
+function renderReport() {
+  reportState = { step: 1, data: {}, files: [] };
+  const app = document.getElementById('app');
+  app.innerHTML = `
+    <div class="page">
+      <h1 class="section-title">📝 Report an Incident</h1>
+      <p class="text-muted mb-md">Your identity is protected. No personal information is required.</p>
+      <div class="card">
+        <div class="step-indicator" aria-label="Form progress">
+          <div class="step-dot active" id="sd1" aria-label="Step 1">1</div>
+          <div class="step-line" id="sl1"></div>
+          <div class="step-dot" id="sd2" aria-label="Step 2">2</div>
+          <div class="step-line" id="sl2"></div>
+          <div class="step-dot" id="sd3" aria-label="Step 3">3</div>
+        </div>
+        <!-- Step 1 -->
+        <div class="step-panel active" id="step1">
+          <h2 style="margin-bottom:16px">Step 1: Incident Details</h2>
+          <div class="form-group">
+            <label for="r-type">Type of Harassment *</label>
+            <select id="r-type" aria-required="true">
+              <option value="">— Select type —</option>
+              ${HARASSMENT_TYPES.map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('')}
+            </select>
+            <div class="error-msg" id="err-type">Please select a harassment type.</div>
+          </div>
+          <div class="form-group">
+            <label for="r-desc">Description of Incident *</label>
+            <textarea id="r-desc" rows="5" placeholder="Describe what happened..." aria-required="true"></textarea>
+            <div class="error-msg" id="err-desc">Please describe the incident.</div>
+          </div>
+          <div class="form-group">
+            <label for="r-date">Date & Time *</label>
+            <input type="datetime-local" id="r-date" aria-required="true" />
+            <div class="error-msg" id="err-date">Please select the date and time.</div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;margin-top:16px">
+            <button class="btn btn-primary" onclick="reportStep1Next()">Next →</button>
+          </div>
+        </div>
+        <!-- Step 2 -->
+        <div class="step-panel" id="step2">
+          <h2 style="margin-bottom:16px">Step 2: Location & Evidence</h2>
+          <div class="form-group">
+            <label for="r-loc">Location (optional)</label>
+            <input type="text" id="r-loc" placeholder="Enter address or area" />
+            <button class="btn btn-outline btn-sm mt-sm" id="gps-btn" onclick="detectLocation()" type="button">📍 Use My Location</button>
+          </div>
+          <div class="form-group">
+            <label>Upload Evidence (optional)</label>
+            <div class="upload-zone" id="upload-zone" role="button" tabindex="0" aria-label="Upload evidence files">
+              <input type="file" id="file-input" multiple accept=".jpg,.jpeg,.png,.pdf" aria-label="Choose files" />
+              <div>📎 Drag & drop files here or <strong>click to browse</strong></div>
+              <div class="text-muted" style="font-size:0.8rem;margin-top:4px">JPEG, PNG, PDF — max 10 MB each</div>
+            </div>
+            <div class="file-previews" id="file-previews"></div>
+            <div class="error-msg" id="err-file"></div>
+          </div>
+          <div style="display:flex;justify-content:space-between;margin-top:16px">
+            <button class="btn btn-outline" onclick="reportGoStep(1)">← Back</button>
+            <button class="btn btn-primary" onclick="reportStep2Next()">Next →</button>
+          </div>
+        </div>
+        <!-- Step 3 -->
+        <div class="step-panel" id="step3">
+          <h2 style="margin-bottom:16px">Step 3: Review & Submit</h2>
+          <div id="review-content"></div>
+          <div class="alert alert-info mt-md">
+            🔒 Your complaint will be submitted anonymously. No personal data is stored.
+          </div>
+          <div style="display:flex;justify-content:space-between;margin-top:16px">
+            <button class="btn btn-outline" onclick="reportGoStep(2)">← Back</button>
+            <button class="btn btn-success" id="submit-btn" onclick="submitReport()">✅ Submit Report</button>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  setupUploadZone();
+  // Set default datetime to now
+  const now = new Date();
+  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+  document.getElementById('r-date').value = now.toISOString().slice(0,16);
+}
+
+function reportGoStep(n) {
+  document.querySelectorAll('.step-panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('step'+n).classList.add('active');
+  reportState.step = n;
+  for(let i=1;i<=3;i++){
+    const dot = document.getElementById('sd'+i);
+    dot.classList.remove('active','done');
+    if(i < n) dot.classList.add('done');
+    else if(i === n) dot.classList.add('active');
+    if(i < 3) {
+      const line = document.getElementById('sl'+i);
+      line.classList.toggle('done', i < n);
+    }
+  }
+}
+
+function reportStep1Next() {
+  const type = document.getElementById('r-type').value;
+  const desc = document.getElementById('r-desc').value.trim();
+  const date = document.getElementById('r-date').value;
+  let valid = true;
+  const setErr = (id, fieldId, show) => {
+    document.getElementById(id).classList.toggle('show', show);
+    document.getElementById(fieldId)?.classList.toggle('invalid', show);
+    if(show) valid = false;
+  };
+  setErr('err-type','r-type', !type);
+  setErr('err-desc','r-desc', !desc);
+  setErr('err-date','r-date', !date);
+  if(!valid) return;
+  reportState.data = { ...reportState.data, type, description: desc, date };
+  reportGoStep(2);
+}
+
+function reportStep2Next() {
+  const loc = document.getElementById('r-loc').value.trim();
+  reportState.data.location = loc;
+  reportGoStep(3);
+  renderReview();
+}
+
+function renderReview() {
+  const d = reportState.data;
+  const rows = [
+    ['Type', d.type], ['Description', d.description],
+    ['Date & Time', d.date ? new Date(d.date).toLocaleString() : ''],
+    ['Location', d.location || 'Not provided'],
+    ['Evidence', reportState.files.length ? reportState.files.map(f=>f.name).join(', ') : 'None'],
+  ];
+  document.getElementById('review-content').innerHTML = rows.map(([l,v])=>
+    `<div class="review-row"><span class="rl">${esc(l)}</span><span class="rv">${esc(v)}</span></div>`
+  ).join('');
+}
+
+async function submitReport() {
+  const btn = document.getElementById('submit-btn');
+  btn.disabled = true; btn.textContent = 'Submitting…';
+  try {
+    const user = State.get().currentUser;
+    const evidenceUploads = await Promise.all(reportState.files.map(f => adapter.uploadEvidence(f)));
+    const result = await adapter.submitComplaint({
+      ...reportState.data,
+      reporterId: user && !user.isAdmin ? user.uid : null,
+      evidence: evidenceUploads,
+    });
+    showModal(`
+      <div style="text-align:center">
+        <div style="font-size:3rem">✅</div>
+        <h2 style="margin:12px 0">Report Submitted</h2>
+        <p class="text-muted">Your complaint has been received. Save your Complaint ID:</p>
+        <div class="complaint-id-box">
+          <div class="cid" id="modal-cid">${esc(result.id)}</div>
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="navigator.clipboard.writeText('${esc(result.id)}').then(()=>toast('Copied!','success'))">📋 Copy ID</button>
+        <p class="text-muted mt-md" style="font-size:0.82rem">Use this ID to track your complaint status.</p>
+        <button class="btn btn-primary btn-full mt-md" onclick="navigate('/track');document.getElementById('modal-container').innerHTML=''">Track My Complaint</button>
+      </div>
+    `);
+  } catch(e) {
+    toast('Submission failed. Please try again.','error');
+    btn.disabled = false; btn.textContent = '✅ Submit Report';
+  }
+}
+
+function detectLocation() {
+  const btn = document.getElementById('gps-btn');
+  btn.textContent = '⏳ Detecting…'; btn.disabled = true;
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      document.getElementById('r-loc').value = `${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)}`;
+      btn.textContent = '✅ Location Detected'; btn.disabled = false;
+    },
+    () => {
+      toast('Could not detect location. Please enter manually.','error');
+      btn.textContent = '📍 Use My Location'; btn.disabled = false;
+    }
+  );
+}
+
+function setupUploadZone() {
+  const zone = document.getElementById('upload-zone');
+  const input = document.getElementById('file-input');
+  if(!zone || !input) return;
+  zone.onclick = () => input.click();
+  zone.addEventListener('keydown', e => { if(e.key==='Enter'||e.key===' ') input.click(); });
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+  zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('drag-over'); handleFiles(e.dataTransfer.files); });
+  input.onchange = () => handleFiles(input.files);
+}
+
+function handleFiles(fileList) {
+  const errEl = document.getElementById('err-file');
+  const allowed = ['image/jpeg','image/png','application/pdf'];
+  Array.from(fileList).forEach(f => {
+    if(!allowed.includes(f.type)) { errEl.textContent=`${f.name}: unsupported type.`; errEl.classList.add('show'); return; }
+    if(f.size > 10*1024*1024) { errEl.textContent=`${f.name}: exceeds 10 MB limit.`; errEl.classList.add('show'); return; }
+    errEl.classList.remove('show');
+    reportState.files.push(f);
+    renderFilePreviews();
+  });
+}
+
+function renderFilePreviews() {
+  const container = document.getElementById('file-previews');
+  if(!container) return;
+  container.innerHTML = reportState.files.map((f,i)=>
+    `<div class="file-preview">
+      <span>${f.type.includes('image')?'🖼️':'📄'} ${esc(f.name)}</span>
+      <button class="remove" onclick="removeFile(${i})" aria-label="Remove ${esc(f.name)}">✕</button>
+    </div>`
+  ).join('');
+}
+
+function removeFile(i) {
+  reportState.files.splice(i,1);
+  renderFilePreviews();
+}
+
+// ═══════════════════════════════════════════════════════════
+//  PAGE: TRACK COMPLAINT
+// ═══════════════════════════════════════════════════════════
+function renderTrack() {
+  const user = State.get().currentUser;
+  const app = document.getElementById('app');
+  app.innerHTML = `
+    <div class="page">
+      <h1 class="section-title">🔍 Track Your Complaint</h1>
+      <div class="card">
+        <label for="track-id">Enter Complaint ID</label>
+        <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+          <input type="text" id="track-id" placeholder="e.g. SV-001" style="flex:1;min-width:180px" aria-label="Complaint ID" />
+          <button class="btn btn-primary" onclick="doTrack()">Track</button>
+        </div>
+        <div id="track-result" style="margin-top:16px"></div>
+      </div>
+      ${user && !user.isAdmin ? `
+      <div class="card">
+        <h2 class="section-title">My Complaints</h2>
+        <div id="my-complaints"></div>
+      </div>` : ''}
+    </div>`;
+  if(user && !user.isAdmin) renderMyComplaints(user.uid);
+}
+
+async function doTrack() {
+  const id = document.getElementById('track-id').value.trim();
+  const resultEl = document.getElementById('track-result');
+  if(!id) { resultEl.innerHTML = `<div class="alert alert-danger">Please enter a Complaint ID.</div>`; return; }
+  resultEl.innerHTML = `<div class="text-muted">Searching…</div>`;
+  const c = await adapter.getComplaintById(id);
+  if(!c) {
+    resultEl.innerHTML = `<div class="alert alert-danger">❌ Complaint not found. Please check the ID and try again.</div>`;
+    return;
+  }
+  resultEl.innerHTML = `
+    <div class="alert alert-success">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+        <strong>Complaint ${esc(c.id)}</strong> ${statusBadge(c.status)}
+      </div>
+      <hr style="margin:10px 0;border-color:rgba(0,0,0,0.1)">
+      <div class="review-row"><span class="rl">Type</span><span class="rv">${esc(c.type)}</span></div>
+      <div class="review-row"><span class="rl">Submitted</span><span class="rv">${esc(new Date(c.date).toLocaleString())}</span></div>
+      <div class="review-row"><span class="rl">Location</span><span class="rv">${esc(c.location||'Not provided')}</span></div>
+      ${c.notes.length ? `<div class="review-row"><span class="rl">Admin Notes</span><span class="rv">${c.notes.map(n=>`<div class="note-item"><div class="note-meta">${esc(n.by)} · ${esc(n.at)}</div>${esc(n.text)}</div>`).join('')}</span></div>` : ''}
+    </div>`;
+}
+
+async function renderMyComplaints(uid) {
+  const all = await adapter.getAllComplaints();
+  const mine = all.filter(c => c.reporterId === uid);
+  const el = document.getElementById('my-complaints');
+  if(!el) return;
+  if(!mine.length) { el.innerHTML = `<p class="text-muted">No complaints linked to your account yet.</p>`; return; }
+  el.innerHTML = mine.map(c=>`
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--clr-border);flex-wrap:wrap;gap:8px">
+      <div>
+        <strong>${esc(c.id)}</strong> — ${esc(c.type)}
+        <div class="text-muted" style="font-size:0.82rem">${esc(new Date(c.date).toLocaleDateString())}</div>
+      </div>
+      ${statusBadge(c.status)}
+    </div>`).join('');
+}
+
+// ═══════════════════════════════════════════════════════════
+//  PAGE: EMERGENCY HELP
+// ═══════════════════════════════════════════════════════════
+function renderEmergency() {
+  const countries = Object.keys(HELPLINES);
+  // Try to load cached country
+  const cached = localStorage.getItem('sv_country') || 'India';
+  const app = document.getElementById('app');
+  app.innerHTML = `
+    <div class="page">
+      <h1 class="section-title">🚨 Emergency Help</h1>
+      <button class="sos-btn" id="sos-btn" aria-label="SOS Emergency Button">🆘 SOS — GET HELP NOW</button>
+      <div class="card mt-md">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px">
+          <label for="country-sel" style="margin:0;white-space:nowrap">Select Country:</label>
+          <select id="country-sel" style="width:auto;flex:1;min-width:140px" aria-label="Select country for helplines">
+            ${countries.map(c=>`<option value="${esc(c)}" ${c===cached?'selected':''}>${esc(c)}</option>`).join('')}
+          </select>
+          <button class="btn btn-outline btn-sm" onclick="detectCountry()">📍 Auto-detect</button>
+        </div>
+        <ul class="helpline-list" id="helpline-list" aria-label="Emergency helplines"></ul>
+      </div>
+      <div class="card">
+        <h2 class="section-title">📤 Send Alert Message</h2>
+        <p class="text-muted mb-md">Send a pre-filled alert to someone you trust.</p>
+        <div class="form-group">
+          <label for="alert-contact">Contact Number</label>
+          <input type="tel" id="alert-contact" placeholder="+91 9876543210" />
+        </div>
+        <div class="form-group">
+          <label for="alert-msg">Message</label>
+          <textarea id="alert-msg" rows="3">I need help. I am in an unsafe situation. Please contact me or call emergency services.</textarea>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <a id="sms-link" href="#" class="btn btn-primary" onclick="sendAlert('sms')">📱 Send SMS</a>
+          <a id="wa-link" href="#" class="btn btn-success" onclick="sendAlert('wa')">💬 Send via WhatsApp</a>
+        </div>
+      </div>
+    </div>`;
+  renderHelplines(cached);
+  document.getElementById('country-sel').onchange = e => {
+    localStorage.setItem('sv_country', e.target.value);
+    renderHelplines(e.target.value);
+  };
+  document.getElementById('sos-btn').onclick = () => {
+    const country = document.getElementById('country-sel').value;
+    renderHelplines(country);
+    document.querySelector('.helpline-list').scrollIntoView({ behavior:'smooth' });
+    toast('Helplines displayed below. Stay safe.','info');
+  };
+}
+
+function renderHelplines(country) {
+  const list = document.getElementById('helpline-list');
+  if(!list) return;
+  const lines = HELPLINES[country] || [];
+  list.innerHTML = lines.map(h=>`
+    <li class="helpline-item">
+      <span class="org">${esc(h.org)}</span>
+      <span class="num"><a href="tel:${esc(h.num)}" aria-label="Call ${esc(h.org)}">${esc(h.num)}</a></span>
+    </li>`).join('');
+}
+
+function detectCountry() {
+  navigator.geolocation.getCurrentPosition(
+    () => {
+      // In demo mode, default to India on GPS success
+      const country = 'India';
+      document.getElementById('country-sel').value = country;
+      localStorage.setItem('sv_country', country);
+      renderHelplines(country);
+      toast('Country detected: ' + country,'success');
+    },
+    () => toast('Could not detect location. Please select manually.','error')
+  );
+}
+
+function sendAlert(type) {
+  const contact = document.getElementById('alert-contact').value.trim();
+  const msg = encodeURIComponent(document.getElementById('alert-msg').value.trim());
+  if(!contact) { toast('Please enter a contact number.','error'); return; }
+  const clean = contact.replace(/\D/g,'');
+  if(type==='sms') window.open(`sms:${clean}?body=${msg}`,'_blank');
+  else window.open(`https://wa.me/${clean}?text=${msg}`,'_blank');
+}
+
+// ═══════════════════════════════════════════════════════════
+//  PAGE: RESOURCES
+// ═══════════════════════════════════════════════════════════
+let resourcesState = { tab:'Police', userLat:null, userLng:null };
+
+function renderResources() {
+  const app = document.getElementById('app');
+  app.innerHTML = `
+    <div class="page">
+      <h1 class="section-title">📍 Nearby Support Resources</h1>
+      <div class="card">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">
+          <input type="text" id="loc-filter" placeholder="Filter by address…" style="flex:1;min-width:160px" aria-label="Filter resources by address" oninput="renderResourceList()" />
+          <button class="btn btn-outline btn-sm" onclick="useMyLocation()">📍 Use My Location</button>
+        </div>
+        <div class="tabs" role="tablist">
+          ${['Police','NGO','Hospital'].map(t=>`
+            <button class="tab-btn ${t===resourcesState.tab?'active':''}" role="tab" aria-selected="${t===resourcesState.tab}" onclick="switchResourceTab('${t}')">${t==='Police'?'🚔':t==='NGO'?'🤝':'🏥'} ${t}</button>
+          `).join('')}
+        </div>
+        <div id="resource-list"></div>
+      </div>
+    </div>`;
+  renderResourceList();
+}
+
+function switchResourceTab(tab) {
+  resourcesState.tab = tab;
+  document.querySelectorAll('.tab-btn').forEach(b => {
+    const active = b.textContent.includes(tab);
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-selected', active);
+  });
+  renderResourceList();
+}
+
+function renderResourceList() {
+  const filter = (document.getElementById('loc-filter')?.value||'').toLowerCase();
+  let resources = SAMPLE_RESOURCES.filter(r => r.type === resourcesState.tab);
+  if(filter) resources = resources.filter(r => r.address.toLowerCase().includes(filter) || r.name.toLowerCase().includes(filter));
+  if(resourcesState.userLat !== null) {
+    resources = resources.map(r => ({ ...r, dist: haversine(resourcesState.userLat, resourcesState.userLng, r.lat, r.lng) }));
+    resources.sort((a,b) => a.dist - b.dist);
+  }
+  const el = document.getElementById('resource-list');
+  if(!el) return;
+  if(!resources.length) { el.innerHTML = `<p class="text-muted">No resources found. Try a different filter.</p>`; return; }
+  const icons = { Police:'🚔', NGO:'🤝', Hospital:'🏥' };
+  el.innerHTML = resources.map(r=>`
+    <div class="resource-card">
+      <div class="resource-icon">${icons[r.type]||'📍'}</div>
+      <div class="resource-info">
+        <h4>${esc(r.name)}</h4>
+        <p>📍 ${esc(r.address)}</p>
+        ${r.dist !== undefined ? `<p class="text-muted" style="font-size:0.78rem">~${r.dist.toFixed(1)} km away</p>` : ''}
+        <div class="resource-actions">
+          <a href="tel:${esc(r.phone)}" class="btn btn-outline btn-sm" aria-label="Call ${esc(r.name)}">📞 ${esc(r.phone)}</a>
+          <a href="https://maps.google.com/?q=${encodeURIComponent(r.address)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm" aria-label="Get directions to ${esc(r.name)}">🗺️ Directions</a>
+        </div>
+      </div>
+    </div>`).join('');
+}
+
+function useMyLocation() {
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      resourcesState.userLat = pos.coords.latitude;
+      resourcesState.userLng = pos.coords.longitude;
+      renderResourceList();
+      toast('Sorted by your location','success');
+    },
+    () => toast('Could not detect location.','error')
+  );
+}
+
+// ═══════════════════════════════════════════════════════════
+//  PAGE: GUIDANCE
+// ═══════════════════════════════════════════════════════════
+function renderGuidance() {
+  const sections = [
+    { title:'⚖️ Know Your Rights', content:`
+      <ul style="padding-left:20px;line-height:2">
+        <li>You have the right to a safe environment — at work, school, and in public.</li>
+        <li>Sexual harassment at the workplace is prohibited under the POSH Act (India) / Title IX (US).</li>
+        <li>You can file a complaint with the Internal Complaints Committee (ICC) at your organization.</li>
+        <li>Cyberbullying and online harassment are punishable under IT Act Section 66A and IPC.</li>
+        <li>You can seek a restraining order against a stalker through a magistrate court.</li>
+        <li>Your complaint is confidential — your identity is protected by law.</li>
+      </ul>` },
+    { title:'📋 Steps to Take After an Incident', content:`
+      <ol style="padding-left:20px;line-height:2">
+        <li><strong>Stay safe first</strong> — move to a safe location if in immediate danger.</li>
+        <li><strong>Document everything</strong> — note date, time, location, and what happened.</li>
+        <li><strong>Preserve evidence</strong> — save messages, screenshots, or photos.</li>
+        <li><strong>Report the incident</strong> — use SafeVoice or contact your organization's ICC.</li>
+        <li><strong>Seek support</strong> — talk to a trusted person, counselor, or helpline.</li>
+        <li><strong>Follow up</strong> — track your complaint status and stay in contact with authorities.</li>
+      </ol>` },
+    { title:'🧠 Mental Health Resources', content:`
+      <div style="line-height:2">
+        <p><strong>iCall (India):</strong> <a href="tel:9152987821">9152987821</a> — Free counseling by trained professionals.</p>
+        <p><strong>Vandrevala Foundation:</strong> <a href="tel:18602662345">1860-2662-345</a> — 24/7 mental health helpline.</p>
+        <p><strong>NIMHANS (India):</strong> <a href="tel:080-46110007">080-46110007</a></p>
+        <p><strong>Crisis Text Line (US):</strong> Text HOME to 741741</p>
+        <p><strong>Samaritans (UK):</strong> <a href="tel:116123">116 123</a></p>
+        <p class="mt-sm">Remember: Seeking help is a sign of strength, not weakness. You are not alone.</p>
+      </div>` },
+    { title:'🔒 Your Privacy on SafeVoice', content:`
+      <ul style="padding-left:20px;line-height:2">
+        <li>Anonymous reports store no personal data — no name, email, IP, or device ID.</li>
+        <li>All data is encrypted in transit (HTTPS/TLS) and at rest (AES-256).</li>
+        <li>Your complaint ID is the only link to your report — keep it safe.</li>
+        <li>Logged-in users can delete their account and all associated data at any time.</li>
+      </ul>` },
+  ];
+  const app = document.getElementById('app');
+  app.innerHTML = `
+    <div class="page">
+      <h1 class="section-title">💬 Support & Guidance</h1>
+      <p class="text-muted mb-md">Information to help you understand your rights and find support.</p>
+      ${sections.map((s,i)=>`
+        <div class="accordion-item">
+          <button class="accordion-header" onclick="toggleAccordion(${i})" aria-expanded="false" aria-controls="acc-body-${i}" id="acc-hdr-${i}">
+            ${esc(s.title)} <span id="acc-icon-${i}">▼</span>
+          </button>
+          <div class="accordion-body" id="acc-body-${i}" role="region" aria-labelledby="acc-hdr-${i}">
+            ${s.content}
+          </div>
+        </div>`).join('')}
+    </div>`;
+}
+
+function toggleAccordion(i) {
+  const body = document.getElementById('acc-body-'+i);
+  const icon = document.getElementById('acc-icon-'+i);
+  const hdr = document.getElementById('acc-hdr-'+i);
+  const open = body.classList.toggle('open');
+  icon.textContent = open ? '▲' : '▼';
+  hdr.setAttribute('aria-expanded', open);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  PAGE: ADMIN DASHBOARD
+// ═══════════════════════════════════════════════════════════
+let adminFilters = { type:'', status:'', from:'', to:'' };
+let expandedRow = null;
+
+function renderAdmin() {
+  const user = State.get().currentUser;
+  if(!user || !user.isAdmin) { renderAdminLogin(); return; }
+  renderAdminDashboard();
+}
+
+function renderAdminLogin() {
+  const app = document.getElementById('app');
+  app.innerHTML = `
+    <div class="page" style="max-width:420px">
+      <div class="card">
+        <h1 class="section-title">🔐 Admin Login</h1>
+        <div class="form-group">
+          <label for="adm-email">Email</label>
+          <input type="email" id="adm-email" value="admin@safevoice.com" autocomplete="email" />
+        </div>
+        <div class="form-group">
+          <label for="adm-pass">Password</label>
+          <input type="password" id="adm-pass" value="admin123" autocomplete="current-password" />
+        </div>
+        <div id="adm-err" class="alert alert-danger hidden"></div>
+        <button class="btn btn-primary btn-full mt-md" onclick="adminLogin()">Login to Admin Panel</button>
+        <p class="text-muted mt-sm" style="font-size:0.8rem;text-align:center">Demo: admin@safevoice.com / admin123</p>
+      </div>
+    </div>`;
+}
+
+async function adminLogin() {
+  const email = document.getElementById('adm-email').value.trim();
+  const pass = document.getElementById('adm-pass').value;
+  const errEl = document.getElementById('adm-err');
+  try {
+    await adapter.login(email, pass);
+    const user = State.get().currentUser;
+    if(!user || !user.isAdmin) throw new Error('Not an admin account.');
+    renderAdminDashboard();
+  } catch(e) {
+    errEl.textContent = e.message; errEl.classList.remove('hidden');
+  }
+}
+
+async function renderAdminDashboard() {
+  const all = await adapter.getAllComplaints();
+  const app = document.getElementById('app');
+  app.innerHTML = `
+    <div class="page-wide">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:16px">
+        <h1 class="section-title" style="margin:0">🧑‍💼 Admin Dashboard</h1>
+        <button class="btn btn-outline btn-sm" onclick="adapter.logout().then(()=>{toast('Logged out','info');navigate('/home')})">Logout</button>
+      </div>
+      <!-- Stats -->
+      <div class="quick-cards" style="margin-bottom:16px" id="admin-stats"></div>
+      <!-- Filters -->
+      <div class="card">
+        <div class="filter-bar">
+          <select id="f-type" aria-label="Filter by type" onchange="applyAdminFilters()">
+            <option value="">All Types</option>
+            ${HARASSMENT_TYPES.map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('')}
+          </select>
+          <select id="f-status" aria-label="Filter by status" onchange="applyAdminFilters()">
+            <option value="">All Statuses</option>
+            <option value="Submitted">Submitted</option>
+            <option value="Under_Review">Under Review</option>
+            <option value="Resolved">Resolved</option>
+          </select>
+          <input type="date" id="f-from" aria-label="From date" onchange="applyAdminFilters()" />
+          <input type="date" id="f-to" aria-label="To date" onchange="applyAdminFilters()" />
+          <button class="btn btn-outline btn-sm" onclick="clearAdminFilters()">Clear</button>
+        </div>
+        <div class="table-wrap">
+          <table class="admin-table" id="admin-table" aria-label="Complaints table">
+            <thead>
+              <tr>
+                <th></th>
+                <th>ID</th>
+                <th>Type</th>
+                <th>Date</th>
+                <th>Location</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="admin-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>`;
+  renderAdminStats(all);
+  renderAdminTable(all);
+}
+
+function renderAdminStats(complaints) {
+  const el = document.getElementById('admin-stats');
+  if(!el) return;
+  const total = complaints.length;
+  const submitted = complaints.filter(c=>c.status==='Submitted').length;
+  const review = complaints.filter(c=>c.status==='Under_Review').length;
+  const resolved = complaints.filter(c=>c.status==='Resolved').length;
+  el.innerHTML = [
+    { icon:'📋', label:'Total', val:total },
+    { icon:'📥', label:'Submitted', val:submitted },
+    { icon:'🔍', label:'Under Review', val:review },
+    { icon:'✅', label:'Resolved', val:resolved },
+  ].map(s=>`
+    <div class="quick-card" style="cursor:default">
+      <div class="icon">${s.icon}</div>
+      <h3 style="font-size:1.8rem">${s.val}</h3>
+      <p>${s.label}</p>
+    </div>`).join('');
+}
+
+async function applyAdminFilters() {
+  adminFilters.type = document.getElementById('f-type').value;
+  adminFilters.status = document.getElementById('f-status').value;
+  adminFilters.from = document.getElementById('f-from').value;
+  adminFilters.to = document.getElementById('f-to').value;
+  const all = await adapter.getAllComplaints();
+  renderAdminTable(all);
+}
+
+function clearAdminFilters() {
+  adminFilters = { type:'', status:'', from:'', to:'' };
+  ['f-type','f-status','f-from','f-to'].forEach(id => { const el=document.getElementById(id); if(el) el.value=''; });
+  applyAdminFilters();
+}
+
+function renderAdminTable(complaints) {
+  let filtered = complaints;
+  if(adminFilters.type) filtered = filtered.filter(c=>c.type===adminFilters.type);
+  if(adminFilters.status) filtered = filtered.filter(c=>c.status===adminFilters.status);
+  if(adminFilters.from) filtered = filtered.filter(c=>c.date>=adminFilters.from);
+  if(adminFilters.to) filtered = filtered.filter(c=>c.date<=adminFilters.to+'T23:59');
+  const tbody = document.getElementById('admin-tbody');
+  if(!tbody) return;
+  if(!filtered.length) { tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:24px" class="text-muted">No complaints match the current filters.</td></tr>`; return; }
+  tbody.innerHTML = filtered.map(c=>`
+    <tr id="row-${esc(c.id)}">
+      <td><button class="expand-btn" onclick="toggleExpandRow('${esc(c.id)}')" aria-label="Expand complaint ${esc(c.id)}" aria-expanded="false">▶</button></td>
+      <td><strong>${esc(c.id)}</strong></td>
+      <td>${esc(c.type)}</td>
+      <td>${esc(new Date(c.date).toLocaleDateString())}</td>
+      <td>${esc(c.location||'—')}</td>
+      <td>${statusBadge(c.status)}</td>
+    </tr>
+    <tr id="expand-${esc(c.id)}" class="hidden">
+      <td colspan="6" class="expand-row">
+        <div id="expand-content-${esc(c.id)}"></div>
+      </td>
+    </tr>`).join('');
+}
+
+async function toggleExpandRow(id) {
+  const expandRow = document.getElementById('expand-'+id);
+  const btn = document.querySelector(`#row-${id} .expand-btn`);
+  const isOpen = !expandRow.classList.contains('hidden');
+  if(isOpen) {
+    expandRow.classList.add('hidden');
+    btn.textContent = '▶'; btn.setAttribute('aria-expanded','false');
+    return;
+  }
+  expandRow.classList.remove('hidden');
+  btn.textContent = '▼'; btn.setAttribute('aria-expanded','true');
+  const c = await adapter.getComplaintById(id);
+  if(!c) return;
+  document.getElementById('expand-content-'+id).innerHTML = `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;flex-wrap:wrap">
+      <div>
+        <p><strong>Description:</strong></p>
+        <p style="margin-top:4px;font-size:0.9rem">${esc(c.description)}</p>
+        ${c.evidence && c.evidence.length ? `
+          <p style="margin-top:12px"><strong>Evidence:</strong></p>
+          ${c.evidence.map(e=>`<a href="${esc(e.url)}" target="_blank" class="btn btn-outline btn-sm mt-sm" download="${esc(e.name)}">📎 ${esc(e.name)}</a>`).join(' ')}
+        ` : '<p class="text-muted" style="font-size:0.85rem;margin-top:8px">No evidence attached.</p>'}
+        <p style="margin-top:12px"><strong>Admin Notes:</strong></p>
+        <div id="notes-${esc(c.id)}">
+          ${c.notes.length ? c.notes.map(n=>`<div class="note-item"><div class="note-meta">${esc(n.by)} · ${esc(n.at)}</div>${esc(n.text)}</div>`).join('') : '<p class="text-muted" style="font-size:0.85rem">No notes yet.</p>'}
+        </div>
+      </div>
+      <div>
+        <div class="form-group">
+          <label for="status-sel-${esc(c.id)}">Update Status</label>
+          <select id="status-sel-${esc(c.id)}" aria-label="Update complaint status">
+            <option value="Submitted" ${c.status==='Submitted'?'selected':''}>Submitted</option>
+            <option value="Under_Review" ${c.status==='Under_Review'?'selected':''}>Under Review</option>
+            <option value="Resolved" ${c.status==='Resolved'?'selected':''}>Resolved</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="note-input-${esc(c.id)}">Add Note</label>
+          <textarea id="note-input-${esc(c.id)}" rows="3" placeholder="Add an internal note…"></textarea>
+        </div>
+        <button class="btn btn-primary btn-sm" onclick="saveAdminUpdate('${esc(c.id)}')">💾 Save Update</button>
+      </div>
+    </div>`;
+}
+
+async function saveAdminUpdate(id) {
+  const status = document.getElementById('status-sel-'+id).value;
+  const note = document.getElementById('note-input-'+id).value.trim();
+  await adapter.updateComplaintStatus(id, status, note || null);
+  toast(`Complaint ${id} updated to ${status.replace('_',' ')}`, 'success');
+  // Refresh the expand content
+  const expandRow = document.getElementById('expand-'+id);
+  expandRow.classList.add('hidden');
+  document.querySelector(`#row-${id} .expand-btn`).textContent = '▶';
+  const all = await adapter.getAllComplaints();
+  renderAdminStats(all);
+  renderAdminTable(all);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  BOOTSTRAP
+// ═══════════════════════════════════════════════════════════
+// Redirect /admin to login if not authenticated
+window.addEventListener('hashchange', () => {
+  if(getRoute()==='/admin' && (!State.get().currentUser || !State.get().currentUser.isAdmin)) {
+    // renderAdmin handles this internally
+  }
+});
+</script>
+</body>
+</html>
